@@ -41,10 +41,21 @@ const assertConversationExists = async (id) => {
   if (!rows[0]) throw publicError(404, "conversation not found");
 };
 
-export const getConversations = async () => {
-  // most recently used chat first
-  const [rows] = await db.query(
-    "SELECT id, title FROM conversations ORDER BY updated_at DESC, id DESC",
+// Returns the sidebar list, filtered by the search text if there is one
+export const getConversations = async (search = "") => {
+  // % and _ are wildcards in LIKE, so escape them to search them literally
+  const escaped = search.trim().replace(/[\\%_]/g, "\\$&");
+  const pattern = `%${escaped}%`; // "contains"; an empty search matches all
+
+  // a chat matches if its title OR any of its messages contains the text.
+  // EXISTS lists each chat once, even when many messages match
+  const [rows] = await db.execute(
+    `SELECT c.id, c.title FROM conversations c
+     WHERE c.title LIKE ?
+        OR EXISTS (SELECT 1 FROM messages m
+                   WHERE m.conversation_id = c.id AND m.content LIKE ?)
+     ORDER BY c.updated_at DESC, c.id DESC`,
+    [pattern, pattern],
   );
   return rows;
 };
@@ -60,7 +71,10 @@ export const getMessages = async (conversationId) => {
 
 // Recent messages of a chat, oldest first (that's the order Gemini needs).
 // beforeId (optional) returns only messages older than that message.
-const getHistory = async (conversationId, beforeId = Number.MAX_SAFE_INTEGER) => {
+const getHistory = async (
+  conversationId,
+  beforeId = Number.MAX_SAFE_INTEGER,
+) => {
   // newest first + LIMIT picks the latest ones; db.query handles "LIMIT ?"
   const [rows] = await db.query(
     "SELECT role, content FROM messages WHERE conversation_id = ? AND id < ? ORDER BY id DESC LIMIT ?",
@@ -69,10 +83,14 @@ const getHistory = async (conversationId, beforeId = Number.MAX_SAFE_INTEGER) =>
   return rows.reverse();
 };
 
-
 // Asks Gemini and passes the reply on piece by piece.
 // "signal" becomes aborted when the user presses stop.
-const generateAssistantAnswer = async ({ chatHistory, question, onChunk, signal }) => {
+const generateAssistantAnswer = async ({
+  chatHistory,
+  question,
+  onChunk,
+  signal,
+}) => {
   const chat = ai.chats.create({
     model: GEMINI_MODEL,
     config: {
@@ -109,8 +127,14 @@ const generateAssistantAnswer = async ({ chatHistory, question, onChunk, signal 
   // nothing to save
   if (!content) {
     throw signal.aborted
-      ? publicError(409, "Stopped before the reply started. Nothing was changed.")
-      : publicError(502, "No answer was generated. Please rephrase and try again.");
+      ? publicError(
+          409,
+          "Stopped before the reply started. Nothing was changed.",
+        )
+      : publicError(
+          502,
+          "No answer was generated. Please rephrase and try again.",
+        );
   }
   return { content, tokenCount }; // after a stop, this is the partial reply
 };
@@ -224,4 +248,24 @@ export const regenerateReply = async ({ conversationId, onChunk, signal }) => {
     [content, tokenCount, reply.id],
   );
   return { assistantMessage: { id: reply.id, role: "assistant", content } };
+};
+
+export const renameConversation = async (id, title) => {
+  await assertConversationExists(id); // 404 if it isn't there
+  if (typeof title !== "string" || !title.trim()) {
+    throw publicError(400, "title can not be empty");
+  }
+  // the column holds 100 characters
+  const cleanTitle = Array.from(title.trim()).slice(0, 100).join("");
+  await db.execute("UPDATE conversations SET title = ? WHERE id = ?", [
+    cleanTitle,
+    id,
+  ]);
+  return { id, title: cleanTitle };
+};
+
+export const deleteConversation = async (id) => {
+  await assertConversationExists(id);
+  // its messages are removed too, because of ON DELETE CASCADE
+  await db.execute("DELETE FROM conversations WHERE id = ?", [id]);
 };

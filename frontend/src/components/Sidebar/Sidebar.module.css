@@ -1,3 +1,4 @@
+/* the whole left column */
 .sidebar {
   width: 260px;
   background-color: var(--bg-sidebar);
@@ -7,6 +8,7 @@
   border-right: 1px solid var(--border-color);
 }
 
+/* top row with the two icons */
 .header {
   display: flex;
   align-items: center;
@@ -41,11 +43,11 @@
   color: var(--text-primary);
 }
 
+/* menu items. No "flex: 1", so the chat list gets the remaining space */
 .nav {
   display: flex;
   flex-direction: column;
   gap: 4px;
-
 }
 
 .item {
@@ -65,6 +67,15 @@
   background-color: var(--bg-hover);
 }
 
+/* makes the "New chat" button look like the other items */
+.newChat {
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+}
+
+/* the classes below aren't used yet; keep them for the login feature */
 .footer {
   margin-top: auto;
   display: flex;
@@ -110,12 +121,4 @@
 .userPlan {
   font-size: 12px;
   color: var(--text-secondary);
-}
-
-/* makes the button look like the other sidebar items */
-.newChat {
-  border: none;
-  background: none;
-  font-family: inherit;
-  text-align: left;
 }

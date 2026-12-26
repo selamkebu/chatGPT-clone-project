@@ -3,6 +3,8 @@ import {
   getMessages,
   sendMessage,
   regenerateReply,
+  renameConversation,
+  deleteConversation
 } from "../service/chatService.js";
 
 // Replies being generated right now: requestId -> AbortController.
@@ -54,7 +56,9 @@ const streamResponse = async (req, res, job) => {
 
 // Express 5 passes errors from async handlers to errorHandler automatically
 export const getConversationsController = async (req, res) => {
-  const data = await getConversations();
+  // reads ?search=... from the URL (ignored unless it is plain text)
+  const { search } = req.query;
+  const data = await getConversations(typeof search === "string" ? search : "");
   res.json({ success: true, data });
 };
 
@@ -82,5 +86,17 @@ export const regenerateController = async (req, res) => {
 export const stopController = (req, res) => {
   // ?. means: do nothing if the reply has already finished
   activeRequests.get(req.params.requestId)?.abort();
+  res.json({ success: true });
+};
+
+
+// PATCH: change only the title
+export const renameController = async (req, res) => {
+  const data = await renameConversation(Number(req.params.id), req.body?.title);
+  res.json({ success: true, data });
+};
+
+export const deleteController = async (req, res) => {
+  await deleteConversation(Number(req.params.id));
   res.json({ success: true });
 };

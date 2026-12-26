@@ -1,0 +1,77 @@
+.row {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: 8px;
+}
+
+.row:hover,
+.row.active {
+  background-color: var(--bg-hover);
+}
+
+/* the clickable part: icon and title */
+.select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0; /* needed for the "..." to work */
+  padding: 10px 12px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.icon {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* rename and delete: shown on hover, keyboard focus, or on the open chat */
+.actions {
+  display: none;
+  padding-right: 6px;
+}
+
+.row:hover .actions,
+.row:focus-within .actions,
+.row.active .actions {
+  display: flex;
+}
+
+.action {
+  display: flex;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.action:hover {
+  color: var(--text-primary);
+}
+
+/* rename box */
+.input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--accent-color);
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+}

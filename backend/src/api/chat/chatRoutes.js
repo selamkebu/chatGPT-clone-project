@@ -5,6 +5,8 @@ import {
   sendMessageController,
   regenerateController,
   stopController,
+  renameController,
+  deleteController,
 } from "./controller/chatController.js";
 
 const chatRouter = express.Router();
@@ -15,5 +17,7 @@ chatRouter.get("/conversations/:id/messages", getMessagesController); // open a 
 chatRouter.post("/messages", sendMessageController); // ask a new question
 chatRouter.post("/conversations/:id/regenerate", regenerateController); // redo the last reply
 chatRouter.post("/requests/:requestId/stop", stopController); // stop a reply in progress
+chatRouter.patch("/conversations/:id", renameController); // change the title
+chatRouter.delete("/conversations/:id", deleteController); // remove a chat
 
 export default chatRouter;

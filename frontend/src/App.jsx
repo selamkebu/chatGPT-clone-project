@@ -12,22 +12,31 @@ const API_URL = "http://localhost:4000/api/chat";
 // App holds all the state and passes it down to the components
 function App() {
   const [conversations, setConversations] = useState([]); // sidebar list
-  const [activeId, setActiveId] = useState(null); // open chat; null = new chat
+  const [activeId, setActiveId] = useState(null); // null = new chat
+  const [search, setSearch] = useState(""); // text in the search bar
   const [messages, setMessages] = useState([]); // messages of the open chat
   const [isLoading, setIsLoading] = useState(false); // a reply is in progress
-
-  // refs keep a value between renders without causing a re-render
   const messagesEndRef = useRef(null);
   const latestChatRef = useRef(null); // chat the user picked last
   const requestIdRef = useRef(null); // reply being generated, used by stop
 
-  // load the sidebar once, when the page opens
+  // load the sidebar on page load, and again when the search text changes
   useEffect(() => {
-    axios
-      .get(`${API_URL}/conversations`)
-      .then((res) => setConversations(res.data.data))
-      .catch((error) => console.error("Error fetching chats:", error));
-  }, []);
+    let ignore = false; // set when this search is out of date
+
+    // wait until typing pauses for 300ms before asking the server
+    const timer = setTimeout(() => {
+      axios
+        .get(`${API_URL}/conversations`, { params: { search } })
+        .then((res) => !ignore && setConversations(res.data.data))
+        .catch((error) => console.error("Error fetching chats:", error));
+    }, 300);
+
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+    };
+  }, [search]);
 
   // keep the newest message in view
   useEffect(() => {
@@ -95,7 +104,6 @@ function App() {
               role: "assistant",
               content: reply,
             };
-            // replace the previous version of the bubble with the longer one
             setMessages((prev) => [
               ...prev.filter((m) => m.id !== tempReplyId),
               bubble,
@@ -106,7 +114,7 @@ function App() {
           // "done": the reply is saved (complete, or partial after a stop)
           const { conversation, userMessage, assistantMessage } = event.data;
           latestChatRef.current = conversation.id;
-          setActiveId(conversation.id); // a new chat gets its id here
+          setActiveId(conversation.id);
 
           // swap the temporary messages for the saved ones
           setMessages((prev) => [
@@ -125,12 +133,12 @@ function App() {
     } catch (error) {
       showError(error);
     } finally {
-      setIsLoading(false); // runs after success and after errors
+      setIsLoading(false);
     }
   };
 
   const handleRegenerate = async () => {
-    const oldReply = messages.at(-1); // the last message on screen
+    const oldReply = messages.at(-1);
     requestIdRef.current = crypto.randomUUID();
     setIsLoading(true);
 
@@ -139,7 +147,7 @@ function App() {
       setMessages((prev) =>
         prev.map((m) => (m.id === oldReply.id ? { ...m, content } : m)),
       );
-    updateReply(""); // clear it while the new one arrives
+    updateReply("");
 
     let reply = "";
 
@@ -164,6 +172,30 @@ function App() {
     }
   };
 
+  const handleRename = async (id, title) => {
+    try {
+      const res = await axios.patch(`${API_URL}/conversations/${id}`, {
+        title,
+      });
+      // swap in the renamed chat, keeping the order
+      setConversations((prev) =>
+        prev.map((c) => (c.id === id ? res.data.data : c)),
+      );
+    } catch (error) {
+      console.error("Error renaming chat:", error);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    try {
+      await axios.delete(`${API_URL}/conversations/${id}`);
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+      if (id === activeId) handleNewChat(); // the open chat was deleted
+    } catch (error) {
+      console.error("Error deleting chat:", error);
+    }
+  };
+
   // only asks the server to stop; the open stream then finishes normally
   const handleStop = () => {
     axios
@@ -179,13 +211,16 @@ function App() {
         onSelect={handleSelect}
         onNewChat={handleNewChat}
         disabled={isLoading}
+        search={search}
+        onSearch={setSearch}
+        onRename={handleRename}
+        onDelete={handleDelete}
       />
 
       <main className="chat">
         <ChatHeader />
         <MessageList
           conversations={messages}
-          // dots show only until the reply bubble appears
           isLoading={isLoading && messages.at(-1)?.role === "user"}
           messagesEndRef={messagesEndRef}
           isBusy={isLoading}

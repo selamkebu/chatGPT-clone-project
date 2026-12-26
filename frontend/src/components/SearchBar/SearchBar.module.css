@@ -1,0 +1,44 @@
+/* icon, text box and X in one row */
+.searchBar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+}
+
+/* highlight the whole bar on hover and while typing */
+.searchBar:hover,
+.searchBar:focus-within {
+  background-color: var(--bg-hover);
+}
+
+/* a plain input that blends into the sidebar */
+.input {
+  flex: 1;
+  min-width: 0; /* stops it from overflowing the sidebar */
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+}
+
+.input::placeholder {
+  color: var(--text-primary); /* matches the other sidebar items */
+}
+
+/* the X button */
+.clear {
+  display: flex;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.clear:hover {
+  color: var(--text-primary);
+}

@@ -1,6 +1,5 @@
 import {
   MessageSquare,
-  Search,
   Image as ImageIcon,
   LayoutGrid,
   Microscope,
@@ -9,15 +8,20 @@ import {
   PanelLeftClose,
 } from "lucide-react";
 import ConversationList from "../ConversationList/ConversationList";
+import SearchBar from "../SearchBar/SearchBar";
 import styles from "./Sidebar.module.css";
 
-// all of these values come from App.jsx
+// Sidebar holds no state: it passes App's values on to its children
 export default function Sidebar({
   conversations,
   activeId,
   onSelect,
   onNewChat,
   disabled,
+  search, // text in the search bar
+  onSearch, // updates that text
+  onRename,
+  onDelete,
 }) {
   return (
     <aside className={styles.sidebar}>
@@ -48,11 +52,11 @@ export default function Sidebar({
           <MessageSquare size={18} />
           <span>New chat</span>
         </button>
+
+        {/* replaces the old "Search chats" link */}
+        <SearchBar value={search} onChange={onSearch} />
+
         {/* the links below are placeholders for now */}
-        <a href="#" className={styles.item}>
-          <Search size={18} />
-          <span>Search chats</span>
-        </a>
         <a href="#" className={styles.item}>
           <ImageIcon size={18} />
           <span>Images</span>
@@ -78,7 +82,10 @@ export default function Sidebar({
       <ConversationList
         conversations={conversations}
         activeId={activeId}
+        isSearching={(search ?? "").trim() !== ""}
         onSelect={onSelect}
+        onRename={onRename} // was missing
+        onDelete={onDelete} // was missing
         disabled={disabled}
       />
     </aside>

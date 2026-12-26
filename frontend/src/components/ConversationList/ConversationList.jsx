@@ -1,28 +1,36 @@
-import { MessageSquare } from "lucide-react";
+import ConversationItem from "../ConversationItem/ConversationItem";
 import styles from "./ConversationList.module.css";
 
-// The list of past chats in the sidebar
+// The list of chats: all recent ones, or the search results
 export default function ConversationList({
   conversations,
-  activeId, // chat that is open now
+  activeId,
+  isSearching,
   onSelect,
-  disabled, // true while waiting for a reply
+  onRename, // must be received here...
+  onDelete,
+  disabled,
 }) {
+  
+
   return (
     <div className={styles.list}>
-      <p className={styles.heading}>Recent</p>
+      <p className={styles.heading}>{isSearching ? "Results" : "Recent"}</p>
+      {isSearching && conversations.length === 0 && (
+        <p className={styles.heading}>No chats found</p>
+      )}
+
       {conversations.map(({ id, title }) => (
-        <button
+        <ConversationItem
           key={id}
-          type="button"
-          className={`${styles.item} ${id === activeId ? styles.active : ""}`}
-          onClick={() => onSelect(id)}
+          id={id}
+          title={title}
+          isActive={id === activeId}
+          onSelect={onSelect}
+          onRename={onRename} // ...and passed on here
+          onDelete={onDelete}
           disabled={disabled}
-          title={title} // full text on hover
-        >
-          <MessageSquare size={16} className={styles.icon} />
-          <span className={styles.title}>{title}</span>
-        </button>
+        />
       ))}
     </div>
   );
