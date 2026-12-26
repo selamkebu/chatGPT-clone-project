@@ -1,0 +1,16 @@
+/* the row of bars, next to the mic button */
+.wave {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center; /* bars grow up and down from the middle */
+  gap: 2px;
+  height: 32px;
+  margin: 0 8px 8px;
+}
+
+.bar {
+  width: 3px;
+  height: 4px; /* resting height */
+  border-radius: 2px;
+  background-color: var(--text-primary);
+}

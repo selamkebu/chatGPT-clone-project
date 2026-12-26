@@ -1,17 +1,19 @@
 import { useState, useRef, useEffect } from "react";
-import { Plus, Mic, ArrowUp, Square } from "lucide-react";
+import { Plus, ArrowUp, Square } from "lucide-react";
+import MicButton from "../MicButton/MicButton";
 import styles from "./ChatInput.module.css";
 
-// The message box, with the send and stop buttons
+// The message box, with the mic, send and stop buttons
 export default function ChatInput({ handleSendMessage, isLoading, onStop }) {
   const [input, setInput] = useState("");
   const textareaRef = useRef(null); // needed to change the box's height
+  const typedRef = useRef(""); // text already in the box when the mic started
 
   // resize the box every time the text changes
   useEffect(() => {
     const textarea = textareaRef.current;
     textarea.style.height = "auto"; // reset first, so it can also shrink
-    textarea.style.height = `${textarea.scrollHeight}px`; // fit the text
+    textarea.style.height = `${textarea.scrollHeight}px`;
   }, [input]);
 
   const handleSubmit = (e) => {
@@ -19,16 +21,19 @@ export default function ChatInput({ handleSendMessage, isLoading, onStop }) {
     if (!input.trim() || isLoading) return;
 
     handleSendMessage(input.trim());
-    setInput(""); // clearing the text also shrinks the box
+    setInput("");
   };
 
   // Enter sends, Shift+Enter adds a new line
   const handleKeyDown = (e) => {
-    // isComposing: Enter is still being used to pick a character (some keyboards)
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       handleSubmit(e);
     }
   };
+
+  // spoken words are added after what you had typed
+  const handleSpeech = (text) =>
+    setInput([typedRef.current, text].filter(Boolean).join(" "));
 
   return (
     <div className={styles.container}>
@@ -38,7 +43,7 @@ export default function ChatInput({ handleSendMessage, isLoading, onStop }) {
         </div>
         <textarea
           ref={textareaRef}
-          rows={1} // starts as a single line
+          rows={1}
           className={styles.input}
           placeholder={isLoading ? "Waiting for reply..." : "Ask anything"}
           value={input}
@@ -47,11 +52,18 @@ export default function ChatInput({ handleSendMessage, isLoading, onStop }) {
           disabled={isLoading}
         />
 
-        {/* while replying: stop. otherwise: send, or the mic when empty */}
+        {!isLoading && (
+          <MicButton
+            onStart={() => (typedRef.current = input.trim())}
+            onText={handleSpeech}
+          />
+        )}
+
+        {/* while replying: stop. otherwise: send, once there is text */}
         {isLoading ? (
           <button
             key="stop"
-            type="button" // must not submit the form
+            type="button"
             className={styles.submitBtn}
             onClick={onStop}
             title="Stop"
@@ -59,14 +71,17 @@ export default function ChatInput({ handleSendMessage, isLoading, onStop }) {
           >
             <Square size={14} fill="currentColor" />
           </button>
-        ) : input.trim() ? (
-          <button key="send" type="submit" className={styles.submitBtn}>
-            <ArrowUp size={18} />
-          </button>
         ) : (
-          <div className={styles.icon}>
-            <Mic size={20} />
-          </div>
+          input.trim() && (
+            <button
+              key="send"
+              type="submit"
+              className={styles.submitBtn}
+              aria-label="Send"
+            >
+              <ArrowUp size={18} />
+            </button>
+          )
         )}
       </form>
     </div>

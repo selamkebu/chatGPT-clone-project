@@ -1,0 +1,28 @@
+.mic {
+  display: flex;
+  flex-shrink: 0;
+  padding: 8px;
+  margin-bottom: 6px; /* lines up with the last line of text */
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.mic:hover {
+  color: var(--text-primary);
+}
+
+/* red and pulsing while the mic is on */
+.listening,
+.listening:hover {
+  color: #ef4444;
+  animation: blink 1.2s infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.4;
+  }
+}
