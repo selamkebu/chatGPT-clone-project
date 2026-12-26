@@ -1,5 +1,6 @@
 import { Bot } from "lucide-react";
 import ChatMessage from "../ChatMessage/ChatMessage";
+import WelcomeScreen from "../WelcomeScreen/WelcomeScreen";
 import styles from "./MessageList.module.css";
 
 // The scrolling area with all messages of the open chat
@@ -13,7 +14,7 @@ export default function MessageList({
   return (
     <div className={styles.messages}>
       {conversations.length === 0 ? (
-        <div className={styles.empty}>What are you working on?</div>
+        <WelcomeScreen />
       ) : (
         conversations.map((msg, index) => {
           // saved messages have number ids; temporary and error ones don't

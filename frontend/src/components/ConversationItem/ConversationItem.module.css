@@ -75,3 +75,14 @@
   font: inherit;
   font-size: 14px;
 }
+
+/* touch screens can't hover, so always show rename and delete */
+@media (hover: none) {
+  .actions {
+    display: flex;
+  }
+
+  .action {
+    padding: 8px;
+  }
+}

@@ -30,7 +30,7 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background-color: #10a37f;
+  background-color: var(--accent-color);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -71,5 +71,31 @@
   50% {
     transform: scale(1.2);
     opacity: 1;
+  }
+}
+
+/* VS Code-style scrollbar, always visible */
+.messages::-webkit-scrollbar {
+  width: 10px;
+}
+
+.messages::-webkit-scrollbar-thumb {
+  background-color: rgba(121, 121, 121, 0.4);
+}
+
+/* brighter on hover */
+.messages::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(140, 140, 140, 0.7);
+}
+
+/* brightest while dragging */
+.messages::-webkit-scrollbar-thumb:active {
+  background-color: rgba(191, 191, 191, 0.7);
+}
+
+@media (max-width: 767px) {
+  .loadingContainer {
+    padding: 0 12px;
+    gap: 10px;
   }
 }

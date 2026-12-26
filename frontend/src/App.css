@@ -1,14 +1,17 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
 
+/* HealthGPT color palette: change a color here and it updates everywhere */
 :root {
-  --bg-sidebar: #171717;
-  --bg-main: #212121;
-  --bg-input: #2f2f2f;
-  --bg-hover: #2f2f2f;
-  --text-primary: #ececec;
-  --text-secondary: #b4b4b4;
-  --border-color: rgba(255, 255, 255, 0.1);
-  --accent-color: #10a37f;
+  --bg-main: #f4f8fc;        /* soft blue-white page */
+  --bg-sidebar: #e8f0f7;     /* light blue sidebar */
+  --bg-input: #ffffff;       /* cards, input box, message bubbles */
+  --bg-hover: #d7f2ee;       /* soft teal for hover and the open chat */
+  --text-primary: #172b4d;   /* deep navy */
+  --text-secondary: #52657d; /* muted blue-gray */
+  --border-color: #dce6ef;
+  --primary-color: #176b87;  /* medical teal-blue: buttons and logo */
+  --accent-color: #20b8a6;   /* fresh teal: highlights */
+  --logo-bg: #d7f2ee;        /* behind the heart icon */
 }
 
 * {
@@ -38,4 +41,19 @@ body {
   display: flex;
   flex-direction: column;
   position: relative;
+}
+
+/* dvh follows the phone's address bar, so the input stays visible */
+body,
+.app {
+  height: 100dvh;
+}
+
+.app {
+  width: 100%;
+}
+
+.chat {
+  min-width: 0;
+  min-height: 0;
 }

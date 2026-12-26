@@ -5,11 +5,11 @@ export default function ChatHeader() {
   return (
     <header className={styles.header}>
       <div className={styles.left}>
-        <span>ChatGPT</span>
+        <span>HealthGPT</span>
         <ChevronDown size={16} />
       </div>
       <div className={styles.right}>
-        <div className={styles.avatar}>IT</div>
+        <div className={styles.avatar}>HA</div>
       </div>
     </header>
   );

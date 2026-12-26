@@ -15,7 +15,8 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background-color: #3b82f6;
+  background-color: var(--primary-color);
+  color: #ffffff;
   font-size: 14px;
   font-weight: 600;
 }
@@ -39,4 +40,10 @@
 
 .logout:hover {
   color: var(--text-primary);
+}
+
+/* folded sidebar: avatar above the logout button */
+.collapsed {
+  flex-direction: column;
+  padding: 10px 0;
 }

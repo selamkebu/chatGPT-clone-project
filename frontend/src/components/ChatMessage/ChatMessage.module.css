@@ -11,6 +11,10 @@
   flex-direction: row-reverse;
 }
 
+.message.user .content {
+  border: 1px solid var(--border-color); /* white card for your messages */
+}
+
 .avatar {
   width: 30px;
   height: 30px;
@@ -22,11 +26,11 @@
 }
 
 .avatar.user {
-  background-color: #3b82f6;
+  background-color: var(--primary-color);
 }
 
 .avatar.assistant {
-  background-color: #10a37f;
+  background-color: var(--accent-color);
 }
 
 .content {
@@ -100,7 +104,7 @@
 }
 
 .markdownBody a {
-  color: #3b82f6;
+  color: var(--primary-color);
   text-decoration: none;
 }
 
@@ -119,7 +123,7 @@
   padding: 0.2em 0.4em;
   margin: 0;
   font-size: 85%;
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: var(--bg-sidebar);
   border-radius: 6px;
   font-family:
     ui-monospace,
@@ -136,8 +140,9 @@
   overflow: auto;
   font-size: 85%;
   line-height: 1.45;
-  background-color: #0d0d0d;
+  background-color: var(--bg-input);
   border-radius: 6px;
+  border: 1px solid var(--border-color);
   margin-bottom: 16px;
 }
 
@@ -156,4 +161,15 @@
 .content {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .message {
+    padding: 0 12px;
+    gap: 10px;
+  }
+
+  .content {
+    max-width: 85%;
+  }
 }

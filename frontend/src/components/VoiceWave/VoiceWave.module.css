@@ -12,5 +12,12 @@
   width: 3px;
   height: 4px; /* resting height */
   border-radius: 2px;
-  background-color: var(--text-primary);
+  background-color: var(--primary-color);
+}
+
+/* fewer bars on small phones, so the text box keeps its space */
+@media (max-width: 480px) {
+  .bar:nth-child(n + 11) {
+    display: none;
+  }
 }
