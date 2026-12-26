@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import ConversationList from "../ConversationList/ConversationList";
 import SearchBar from "../SearchBar/SearchBar";
+import UserMenu from "../UserMenu/UserMenu";
 import styles from "./Sidebar.module.css";
 
 // Sidebar holds no state: it passes App's values on to its children
@@ -17,11 +18,13 @@ export default function Sidebar({
   activeId,
   onSelect,
   onNewChat,
-  disabled,
+  disabled, // true while a reply is in progress
   search, // text in the search bar
   onSearch, // updates that text
   onRename,
   onDelete,
+  user, // the logged-in user
+  onLogout,
 }) {
   return (
     <aside className={styles.sidebar}>
@@ -53,7 +56,6 @@ export default function Sidebar({
           <span>New chat</span>
         </button>
 
-        {/* replaces the old "Search chats" link */}
         <SearchBar value={search} onChange={onSearch} />
 
         {/* the links below are placeholders for now */}
@@ -82,12 +84,15 @@ export default function Sidebar({
       <ConversationList
         conversations={conversations}
         activeId={activeId}
-        isSearching={(search ?? "").trim() !== ""}
+        isSearching={search.trim() !== ""}
         onSelect={onSelect}
-        onRename={onRename} // was missing
-        onDelete={onDelete} // was missing
+        onRename={onRename}
+        onDelete={onDelete}
         disabled={disabled}
       />
+
+      {/* stays at the bottom of the sidebar */}
+      <UserMenu user={user} onLogout={onLogout} />
     </aside>
   );
 }

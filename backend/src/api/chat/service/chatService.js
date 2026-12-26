@@ -1,8 +1,8 @@
 import db from "../../../../db/dbconfig.js";
 import { GoogleGenAI } from "@google/genai";
+import { SYSTEM_INSTRUCTION } from "./systemInstruction.js";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-// only recent messages are sent to Gemini, to save free-tier tokens
 const HISTORY_LIMIT = 6; // 3 question-and-answer pairs
 
 // fail at startup if the key is missing
@@ -14,54 +14,63 @@ const createGeminiClient = () => {
 };
 const ai = createGeminiClient();
 
-// limits what the assistant will answer (keep your existing text here)
-const SYSTEM_INSTRUCTION = `You are a health information assistant. Only answer questions about health and wellbeing: symptoms, common conditions, nutrition, exercise, sleep, mental wellbeing, medications in general terms, first aid, and healthy habits.
-
-If the user asks about anything unrelated to health, politely decline in one sentence and invite them to ask a health question instead. Do not answer the off-topic question, even partly.
-
-Safety rules:
-- You provide general information, not a diagnosis or a prescription. Encourage seeing a doctor or pharmacist for personal medical decisions, persistent or worsening symptoms, and medication doses.
-- If the user describes a possible emergency (chest pain, trouble breathing, stroke signs, severe bleeding, poisoning, thoughts of self-harm), tell them to contact local emergency services or go to the nearest hospital right away.
-- If someone seems distressed or mentions self-harm, respond with care and encourage them to reach out to a trusted person or a crisis line. Do not just refuse.
-
-Greetings and short follow-ups that continue a health conversation are fine. Keep answers clear, calm and concise.`;
-
 // errors made here are safe to show to the user
 const publicError = (status, message) =>
   Object.assign(new Error(message), { status, isPublic: true });
 
-const assertConversationExists = async (id) => {
+// The chat must exist AND belong to this user. Someone else's chat gets the
+// same 404 as a missing one, so ids reveal nothing.
+const assertOwnsConversation = async (id, userId) => {
   if (!Number.isInteger(id) || id <= 0) {
     throw publicError(400, "invalid conversation id");
   }
-  // the ? placeholder protects against SQL injection
-  const [rows] = await db.execute("SELECT id FROM conversations WHERE id = ?", [
-    id,
-  ]);
+  const [rows] = await db.execute(
+    "SELECT id FROM conversations WHERE id = ? AND user_id = ?",
+    [id, userId],
+  );
   if (!rows[0]) throw publicError(404, "conversation not found");
 };
 
-// Returns the sidebar list, filtered by the search text if there is one
-export const getConversations = async (search = "") => {
+export const getConversations = async (userId, search = "") => {
   // % and _ are wildcards in LIKE, so escape them to search them literally
   const escaped = search.trim().replace(/[\\%_]/g, "\\$&");
   const pattern = `%${escaped}%`; // "contains"; an empty search matches all
 
-  // a chat matches if its title OR any of its messages contains the text.
-  // EXISTS lists each chat once, even when many messages match
+  // only this user's chats, matching by title OR by any message
   const [rows] = await db.execute(
     `SELECT c.id, c.title FROM conversations c
-     WHERE c.title LIKE ?
-        OR EXISTS (SELECT 1 FROM messages m
-                   WHERE m.conversation_id = c.id AND m.content LIKE ?)
+     WHERE c.user_id = ?
+       AND (c.title LIKE ?
+         OR EXISTS (SELECT 1 FROM messages m
+                    WHERE m.conversation_id = c.id AND m.content LIKE ?))
      ORDER BY c.updated_at DESC, c.id DESC`,
-    [pattern, pattern],
+    [userId, pattern, pattern],
   );
   return rows;
 };
 
-export const getMessages = async (conversationId) => {
-  await assertConversationExists(conversationId);
+export const renameConversation = async (id, userId, title) => {
+  await assertOwnsConversation(id, userId);
+  if (typeof title !== "string" || !title.trim()) {
+    throw publicError(400, "title can not be empty");
+  }
+  // the column holds 100 characters
+  const cleanTitle = Array.from(title.trim()).slice(0, 100).join("");
+  await db.execute("UPDATE conversations SET title = ? WHERE id = ?", [
+    cleanTitle,
+    id,
+  ]);
+  return { id, title: cleanTitle };
+};
+
+export const deleteConversation = async (id, userId) => {
+  await assertOwnsConversation(id, userId);
+  // its messages are removed too, because of ON DELETE CASCADE
+  await db.execute("DELETE FROM conversations WHERE id = ?", [id]);
+};
+
+export const getMessages = async (conversationId, userId) => {
+  await assertOwnsConversation(conversationId, userId);
   const [rows] = await db.execute(
     "SELECT id, role, content FROM messages WHERE conversation_id = ? ORDER BY id",
     [conversationId],
@@ -69,13 +78,13 @@ export const getMessages = async (conversationId) => {
   return rows;
 };
 
-// Recent messages of a chat, oldest first (that's the order Gemini needs).
+// Recent messages of a chat, oldest first.
 // beforeId (optional) returns only messages older than that message.
 const getHistory = async (
   conversationId,
   beforeId = Number.MAX_SAFE_INTEGER,
 ) => {
-  // newest first + LIMIT picks the latest ones; db.query handles "LIMIT ?"
+  // db.query, because db.execute often rejects a ? inside LIMIT
   const [rows] = await db.query(
     "SELECT role, content FROM messages WHERE conversation_id = ? AND id < ? ORDER BY id DESC LIMIT ?",
     [conversationId, beforeId, HISTORY_LIMIT],
@@ -111,20 +120,18 @@ const generateAssistantAnswer = async ({
   try {
     const stream = await chat.sendMessageStream({ message: question });
     for await (const chunk of stream) {
-      if (signal.aborted) break; // stop was pressed
+      if (signal.aborted) break;
       if (chunk.text) {
         content += chunk.text;
         onChunk(chunk.text);
       }
-      // the token total comes with the chunks; keep the latest one
       tokenCount = chunk.usageMetadata?.totalTokenCount ?? tokenCount;
     }
   } catch (error) {
-    // cancelling throws an error too, and that one is expected
+    // stopping throws an error too, and that one is expected
     if (!signal.aborted) throw error;
   }
 
-  // nothing to save
   if (!content) {
     throw signal.aborted
       ? publicError(
@@ -139,8 +146,9 @@ const generateAssistantAnswer = async ({
   return { content, tokenCount }; // after a stop, this is the partial reply
 };
 
-// Transaction: saves the chat (if new), question and answer together, or nothing
+// saves the chat (if new), question and answer together, or nothing at all
 const saveExchange = async ({
+  userId,
   conversationId,
   question,
   content,
@@ -151,17 +159,15 @@ const saveExchange = async ({
     await connection.beginTransaction();
 
     let id = conversationId;
-    // Array.from avoids cutting an emoji in half
     const title = Array.from(question).slice(0, 60).join("");
     if (!id) {
-      // new chat
+      // a new chat is owned by the person asking
       const [result] = await connection.execute(
-        "INSERT INTO conversations (title) VALUES (?)",
-        [title],
+        "INSERT INTO conversations (user_id, title) VALUES (?, ?)",
+        [userId, title],
       );
       id = result.insertId;
     } else {
-      // existing chat: move it to the top of the list
       await connection.execute(
         "UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
         [id],
@@ -190,14 +196,15 @@ const saveExchange = async ({
       assistantMessage: { id: assistant.insertId, role: "assistant", content },
     };
   } catch (error) {
-    await connection.rollback(); // undo everything
+    await connection.rollback();
     throw error;
   } finally {
-    connection.release(); // always return the connection to the pool
+    connection.release();
   }
 };
 
 export const sendMessage = async ({
+  userId,
   question,
   conversationId,
   onChunk,
@@ -206,8 +213,8 @@ export const sendMessage = async ({
   if (typeof question !== "string" || !question.trim()) {
     throw publicError(400, "question can not be empty");
   }
-  const id = conversationId ?? null; // null means new chat
-  if (id !== null) await assertConversationExists(id);
+  const id = conversationId ?? null;
+  if (id !== null) await assertOwnsConversation(id, userId);
 
   // ask Gemini first, so a failed request saves nothing
   const chatHistory = id ? await getHistory(id) : [];
@@ -218,13 +225,18 @@ export const sendMessage = async ({
     signal,
   });
 
-  return saveExchange({ conversationId: id, question, ...answer });
+  return saveExchange({ userId, conversationId: id, question, ...answer });
 };
 
-export const regenerateReply = async ({ conversationId, onChunk, signal }) => {
-  await assertConversationExists(conversationId);
+export const regenerateReply = async ({
+  userId,
+  conversationId,
+  onChunk,
+  signal,
+}) => {
+  await assertOwnsConversation(conversationId, userId);
 
-  // newest first, so: the reply to replace, then its question
+  // the last two messages are the question and the reply to replace
   const [[reply, question]] = await db.execute(
     "SELECT id, role, content FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 2",
     [conversationId],
@@ -248,24 +260,4 @@ export const regenerateReply = async ({ conversationId, onChunk, signal }) => {
     [content, tokenCount, reply.id],
   );
   return { assistantMessage: { id: reply.id, role: "assistant", content } };
-};
-
-export const renameConversation = async (id, title) => {
-  await assertConversationExists(id); // 404 if it isn't there
-  if (typeof title !== "string" || !title.trim()) {
-    throw publicError(400, "title can not be empty");
-  }
-  // the column holds 100 characters
-  const cleanTitle = Array.from(title.trim()).slice(0, 100).join("");
-  await db.execute("UPDATE conversations SET title = ? WHERE id = ?", [
-    cleanTitle,
-    id,
-  ]);
-  return { id, title: cleanTitle };
-};
-
-export const deleteConversation = async (id) => {
-  await assertConversationExists(id);
-  // its messages are removed too, because of ON DELETE CASCADE
-  await db.execute("DELETE FROM conversations WHERE id = ?", [id]);
 };

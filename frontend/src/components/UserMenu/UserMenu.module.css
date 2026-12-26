@@ -1,0 +1,42 @@
+.menu {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto; /* pushes it to the bottom */
+  padding: 10px 8px;
+  border-top: 1px solid var(--border-color);
+}
+
+.avatar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: #3b82f6;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+
+.logout {
+  display: flex;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.logout:hover {
+  color: var(--text-primary);
+}

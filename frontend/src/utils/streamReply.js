@@ -1,14 +1,20 @@
+import { getToken, logout } from "./auth";
+
 // Sends a POST request and reads the reply as it streams in.
 // onEvent is called once for every line the server sends.
 export default async function streamReply(url, body, onEvent) {
   const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${getToken()}`, // fetch skips axios interceptors
+    },
     body: JSON.stringify(body),
   });
 
   // unlike axios, fetch does not throw on 4xx or 5xx
   if (!response.ok) {
+    if (response.status === 401) logout();
     const data = await response.json();
     throw new Error(data.message);
   }

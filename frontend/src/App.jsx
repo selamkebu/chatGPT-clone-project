@@ -10,7 +10,7 @@ import "./App.css";
 const API_URL = "http://localhost:4000/api/chat";
 
 // App holds all the state and passes it down to the components
-function App() {
+function App({ user, onLogout }) {
   const [conversations, setConversations] = useState([]); // sidebar list
   const [activeId, setActiveId] = useState(null); // null = new chat
   const [search, setSearch] = useState(""); // text in the search bar
@@ -206,6 +206,8 @@ function App() {
   return (
     <div className="app">
       <Sidebar
+        user={user}
+        onLogout={onLogout}
         conversations={conversations}
         activeId={activeId}
         onSelect={handleSelect}
