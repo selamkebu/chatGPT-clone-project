@@ -8,7 +8,7 @@
 .form {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   background-color: var(--bg-input);
   border-radius: 24px;
   padding: 8px 16px;
@@ -59,4 +59,26 @@
 
 .submitBtn:hover:not(:disabled) {
   opacity: 0.8;
+}
+
+/* shows that typing is paused while a reply is coming */
+.input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* multi-line behaviour of the message box */
+.input {
+  resize: none; /* no drag handle */
+  line-height: 24px;
+  max-height: 200px; /* after this height it scrolls */
+  overflow-y: auto;
+  min-width: 0;
+}
+
+/* lines the icons up with the last line of text */
+.icon,
+.submitBtn {
+  flex-shrink: 0;
+  margin-bottom: 6px;
 }

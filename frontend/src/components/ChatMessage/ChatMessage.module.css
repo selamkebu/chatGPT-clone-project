@@ -152,3 +152,8 @@
   background-color: transparent;
   border: 0;
 }
+/* very long words or links also wrap after sending */
+.content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

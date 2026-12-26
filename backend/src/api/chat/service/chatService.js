@@ -2,49 +2,20 @@ import db from "../../../../db/dbconfig.js";
 import { GoogleGenAI } from "@google/genai";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+// only recent messages are sent to Gemini, to save free-tier tokens
+const HISTORY_LIMIT = 6; // 3 question-and-answer pairs
+
+// fail at startup if the key is missing
 const createGeminiClient = () => {
-  // If the key is missing from your environment (for example, .env wasn’t loaded or the variable name has a typo), it stops immediately with a clear message.
   if (!process.env.GEMINI_API_KEY) {
     throw new Error("GEMINI_API_KEY environment variable is required");
   }
-  //   creates the client object from the @google/genai package, authenticated with your key.
   return new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 };
-//gemini client object
 const ai = createGeminiClient();
 
-// this function will get the top recent conversations from the conversatiosn db
-
-export const getRecentConversationRows = async (limit = 5) => {
-  const normalizedLimit = Number.parseInt(limit, 10);
-  //   checks if the limit passed is a number and not -ve and also sets the limit to 50 if it greater than 50
-  const safeLimit =
-    Number.isNaN(normalizedLimit) || normalizedLimit <= 0
-      ? 5
-      : Math.min(normalizedLimit, 50);
-
-  const [rows] = await db.query(
-    `SELECT id, role, content, created_at
-     FROM conversations
-     ORDER BY id DESC
-     LIMIT ?`,
-    [safeLimit],
-  );
-  return rows.reverse();
-};
-
-//this function receives chat history and the user question then sends these data to the ai model then receives the assistant's answer
-
-const generateAssistantAnswer = async ({ chatHistory, question }) => {
-  // Format history for Gemini to startChat
-  const formattedHistory = chatHistory.map((row) => ({
-    role: row.role === "assistant" ? "model" : "user",
-    parts: [{ text: row.content }],
-  }));
-
-  //restrict the ai to be expert only in certain areas
-
-  const SYSTEM_INSTRUCTION = `You are a health information assistant. Only answer questions about health and wellbeing: symptoms, common conditions, nutrition, exercise, sleep, mental wellbeing, medications in general terms, first aid, and healthy habits.
+// limits what the assistant will answer (keep your existing text here)
+const SYSTEM_INSTRUCTION = `You are a health information assistant. Only answer questions about health and wellbeing: symptoms, common conditions, nutrition, exercise, sleep, mental wellbeing, medications in general terms, first aid, and healthy habits.
 
 If the user asks about anything unrelated to health, politely decline in one sentence and invite them to ask a health question instead. Do not answer the off-topic question, even partly.
 
@@ -55,68 +26,202 @@ Safety rules:
 
 Greetings and short follow-ups that continue a health conversation are fine. Keep answers clear, calm and concise.`;
 
-  // create a chat session object that remembers the earlier conversation, so Gemini can answer our new question with context.
+// errors made here are safe to show to the user
+const publicError = (status, message) =>
+  Object.assign(new Error(message), { status, isPublic: true });
+
+const assertConversationExists = async (id) => {
+  if (!Number.isInteger(id) || id <= 0) {
+    throw publicError(400, "invalid conversation id");
+  }
+  // the ? placeholder protects against SQL injection
+  const [rows] = await db.execute("SELECT id FROM conversations WHERE id = ?", [
+    id,
+  ]);
+  if (!rows[0]) throw publicError(404, "conversation not found");
+};
+
+export const getConversations = async () => {
+  // most recently used chat first
+  const [rows] = await db.query(
+    "SELECT id, title FROM conversations ORDER BY updated_at DESC, id DESC",
+  );
+  return rows;
+};
+
+export const getMessages = async (conversationId) => {
+  await assertConversationExists(conversationId);
+  const [rows] = await db.execute(
+    "SELECT id, role, content FROM messages WHERE conversation_id = ? ORDER BY id",
+    [conversationId],
+  );
+  return rows;
+};
+
+// Recent messages of a chat, oldest first (that's the order Gemini needs).
+// beforeId (optional) returns only messages older than that message.
+const getHistory = async (conversationId, beforeId = Number.MAX_SAFE_INTEGER) => {
+  // newest first + LIMIT picks the latest ones; db.query handles "LIMIT ?"
+  const [rows] = await db.query(
+    "SELECT role, content FROM messages WHERE conversation_id = ? AND id < ? ORDER BY id DESC LIMIT ?",
+    [conversationId, beforeId, HISTORY_LIMIT],
+  );
+  return rows.reverse();
+};
+
+
+// Asks Gemini and passes the reply on piece by piece.
+// "signal" becomes aborted when the user presses stop.
+const generateAssistantAnswer = async ({ chatHistory, question, onChunk, signal }) => {
   const chat = ai.chats.create({
     model: GEMINI_MODEL,
-    config: { maxOutputTokens: 1024, systemInstruction: SYSTEM_INSTRUCTION }, //limits how long the reply can be
-    history: formattedHistory,
+    config: {
+      maxOutputTokens: 1024, // caps the reply length
+      systemInstruction: SYSTEM_INSTRUCTION,
+      abortSignal: signal, // lets us cancel the request
+    },
+    // Gemini calls the assistant role "model"
+    history: chatHistory.map((row) => ({
+      role: row.role === "assistant" ? "model" : "user",
+      parts: [{ text: row.content }],
+    })),
   });
 
-  // gets the assistant's answer for the user question
-  const answer = await chat.sendMessage({ message: question });
-  // console.log(answer.usageMetadata.totalTokenCount);
-  return {
-    content: answer.text,
-    totalTextCount: answer.usageMetadata.totalTokenCount,
-  };
-};
+  let content = ""; // everything received so far
+  let tokenCount = 0;
 
-//gets the user's or assistant's conversation from the database based on the given row ID
-const getMessageById = async (messageId) => {
-  const [rows] = await db.execute(
-    "SELECT id, role, content, token_count, created_at FROM conversations WHERE id = ? LIMIT 1",
-    [messageId],
-  );
-  if (!rows[0]) return null;
-  return {
-    id: rows[0].id,
-    role: rows[0].role,
-    content: rows[0].content,
-    tokenCount: Number(rows[0].token_count || 0),
-    createdAt: rows[0].created_at,
-  };
-};
-
-export const createConversationService = async (question) => {
-  // validation
-  if (!question?.trim()) {
-    const error = new Error("question can not be empty");
-    error.status = 400;
-    throw error;
+  try {
+    const stream = await chat.sendMessageStream({ message: question });
+    for await (const chunk of stream) {
+      if (signal.aborted) break; // stop was pressed
+      if (chunk.text) {
+        content += chunk.text;
+        onChunk(chunk.text);
+      }
+      // the token total comes with the chunks; keep the latest one
+      tokenCount = chunk.usageMetadata?.totalTokenCount ?? tokenCount;
+    }
+  } catch (error) {
+    // cancelling throws an error too, and that one is expected
+    if (!signal.aborted) throw error;
   }
-  // get the history BEFORE saving the new question, so it isn't sent twice
-  const chatHistory = await getRecentConversationRows(5);
 
-  // save the user's question on the DB
-  const [userRow] = await db.execute(
-    "INSERT INTO conversations (role, content) VALUES (?, ?)",
-    ["user", question],
-  );
+  // nothing to save
+  if (!content) {
+    throw signal.aborted
+      ? publicError(409, "Stopped before the reply started. Nothing was changed.")
+      : publicError(502, "No answer was generated. Please rephrase and try again.");
+  }
+  return { content, tokenCount }; // after a stop, this is the partial reply
+};
 
-  // ask Gemini by passing the previous chat history and the user's question then get the answer
-  const { content, totalTextCount } = await generateAssistantAnswer({
+// Transaction: saves the chat (if new), question and answer together, or nothing
+const saveExchange = async ({
+  conversationId,
+  question,
+  content,
+  tokenCount,
+}) => {
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+
+    let id = conversationId;
+    // Array.from avoids cutting an emoji in half
+    const title = Array.from(question).slice(0, 60).join("");
+    if (!id) {
+      // new chat
+      const [result] = await connection.execute(
+        "INSERT INTO conversations (title) VALUES (?)",
+        [title],
+      );
+      id = result.insertId;
+    } else {
+      // existing chat: move it to the top of the list
+      await connection.execute(
+        "UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [id],
+      );
+    }
+
+    const insert =
+      "INSERT INTO messages (conversation_id, role, content, token_count) VALUES (?, ?, ?, ?)";
+    const [user] = await connection.execute(insert, [id, "user", question, 0]);
+    const [assistant] = await connection.execute(insert, [
+      id,
+      "assistant",
+      content,
+      tokenCount,
+    ]);
+
+    const [[conversation]] = await connection.execute(
+      "SELECT id, title FROM conversations WHERE id = ?",
+      [id],
+    );
+    await connection.commit();
+
+    return {
+      conversation,
+      userMessage: { id: user.insertId, role: "user", content: question },
+      assistantMessage: { id: assistant.insertId, role: "assistant", content },
+    };
+  } catch (error) {
+    await connection.rollback(); // undo everything
+    throw error;
+  } finally {
+    connection.release(); // always return the connection to the pool
+  }
+};
+
+export const sendMessage = async ({
+  question,
+  conversationId,
+  onChunk,
+  signal,
+}) => {
+  if (typeof question !== "string" || !question.trim()) {
+    throw publicError(400, "question can not be empty");
+  }
+  const id = conversationId ?? null; // null means new chat
+  if (id !== null) await assertConversationExists(id);
+
+  // ask Gemini first, so a failed request saves nothing
+  const chatHistory = id ? await getHistory(id) : [];
+  const answer = await generateAssistantAnswer({
     chatHistory,
     question,
+    onChunk,
+    signal,
   });
 
-  // save the assistant's reply
-  const [assistantRow] = await db.execute(
-    "INSERT INTO conversations (role, content,token_count) VALUES (?, ?, ?)",
-    ["assistant", content, totalTextCount],
-  );
+  return saveExchange({ conversationId: id, question, ...answer });
+};
 
-  //fetch the user's and assistance's conversation from the database
-  const userConversation = await getMessageById(userRow.insertId);
-  const assistantConversation = await getMessageById(assistantRow.insertId);
-  return { userConversation, assistantConversation };
+export const regenerateReply = async ({ conversationId, onChunk, signal }) => {
+  await assertConversationExists(conversationId);
+
+  // newest first, so: the reply to replace, then its question
+  const [[reply, question]] = await db.execute(
+    "SELECT id, role, content FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 2",
+    [conversationId],
+  );
+  if (reply?.role !== "assistant" || question?.role !== "user") {
+    throw publicError(400, "there is no reply to regenerate");
+  }
+
+  // history stops before the question, so it isn't sent twice
+  const chatHistory = await getHistory(conversationId, question.id);
+  const { content, tokenCount } = await generateAssistantAnswer({
+    chatHistory,
+    question: question.content,
+    onChunk,
+    signal,
+  });
+
+  // overwrite the old reply only after a new one exists
+  await db.execute(
+    "UPDATE messages SET content = ?, token_count = ? WHERE id = ?",
+    [content, tokenCount, reply.id],
+  );
+  return { assistantMessage: { id: reply.id, role: "assistant", content } };
 };

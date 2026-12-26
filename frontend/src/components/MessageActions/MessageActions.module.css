@@ -1,0 +1,21 @@
+/* row of icons under a reply */
+.actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.button {
+  display: flex;
+  padding: 6px;
+  border: none;
+  border-radius: 6px;
+  background-color: transparent; /* removes the default button color */
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.button:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
