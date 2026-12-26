@@ -1,9 +1,11 @@
 import db from "../../../../db/dbconfig.js";
 import { GoogleGenAI } from "@google/genai";
 import { SYSTEM_INSTRUCTION } from "./systemInstruction.js";
+import { useOneRequest } from "./usageService.js";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const HISTORY_LIMIT = 6; // 3 question-and-answer pairs
+const MAX_QUESTION_LENGTH = 2000; // long questions use up tokens
 
 // fail at startup if the key is missing
 const createGeminiClient = () => {
@@ -213,11 +215,18 @@ export const sendMessage = async ({
   if (typeof question !== "string" || !question.trim()) {
     throw publicError(400, "question can not be empty");
   }
+  if (question.length > MAX_QUESTION_LENGTH) {
+    throw publicError(
+      400,
+      `Please keep questions under ${MAX_QUESTION_LENGTH} characters.`,
+    );
+  }
   const id = conversationId ?? null;
   if (id !== null) await assertOwnsConversation(id, userId);
 
   // ask Gemini first, so a failed request saves nothing
   const chatHistory = id ? await getHistory(id) : [];
+  await useOneRequest(userId); // count it just before calling Gemini
   const answer = await generateAssistantAnswer({
     chatHistory,
     question,
@@ -247,6 +256,7 @@ export const regenerateReply = async ({
 
   // history stops before the question, so it isn't sent twice
   const chatHistory = await getHistory(conversationId, question.id);
+  await useOneRequest(userId); // count it just before calling Gemini
   const { content, tokenCount } = await generateAssistantAnswer({
     chatHistory,
     question: question.content,

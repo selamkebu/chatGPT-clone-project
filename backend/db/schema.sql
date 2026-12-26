@@ -9,6 +9,14 @@ CREATE TABLE users (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE daily_usage (
+    user_id BIGINT UNSIGNED NOT NULL,
+    usage_date DATE NOT NULL,
+    request_count INT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, usage_date),   -- one row per user per day
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 -- One row per chat (what you see in the sidebar)
 CREATE TABLE IF NOT EXISTS conversations (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
