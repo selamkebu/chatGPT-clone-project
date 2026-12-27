@@ -14,26 +14,11 @@
   color: var(--text-secondary);
 }
 
-/* VS Code-style scrollbar, always visible */
-.list::-webkit-scrollbar {
-  width: 8px;
-}
 
-.list::-webkit-scrollbar-thumb {
-  background-color: rgba(121, 121, 121, 0.4);
-}
 
-.list::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(140, 140, 140, 0.7);
-}
-
-.list::-webkit-scrollbar-thumb:active {
-  background-color: rgba(191, 191, 191, 0.7);
-}
-
-@media (max-height: 700px) {
+@media (max-height: 480px) {
   .list {
-    flex: none; /* the sidebar scrolls instead of the list */
+    flex: none;
     overflow: visible;
   }
 }

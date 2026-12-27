@@ -196,7 +196,24 @@
 }
 
 /* short screens: scroll the whole sidebar */
+/* short screens: tighten the menu so the chat list has more room */
 @media (max-height: 700px) {
+  .header {
+    margin-bottom: 8px;
+    padding: 4px 8px;
+  }
+
+  .nav {
+    gap: 0;
+  }
+
+  .item {
+    padding: 6px 12px;
+  }
+}
+
+/* very short screens (phone held sideways): no room for a separate list */
+@media (max-height: 480px) {
   .sidebar {
     overflow-y: auto;
   }
