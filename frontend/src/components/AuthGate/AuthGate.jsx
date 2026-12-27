@@ -5,7 +5,7 @@ import AuthForm from "../AuthForm/AuthForm";
 import { getToken, saveToken, logout } from "../../utils/auth";
 import styles from "./AuthGate.module.css";
 
-const API_URL = "http://localhost:4000/api/auth";
+const API_URL = `${import.meta.env.VITE_API_URL || "http://localhost:4000"}/api/auth`;
 
 // Decides what to show: the login form or the chat app
 export default function AuthGate() {

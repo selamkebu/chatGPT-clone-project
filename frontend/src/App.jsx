@@ -7,7 +7,8 @@ import ChatInput from "./components/ChatInput/ChatInput";
 import streamReply from "./utils/streamReply";
 import "./App.css";
 
-const API_URL = "http://localhost:4000/api/chat";
+// uses the deployed backend if set, otherwise your local one
+const API_URL = `${import.meta.env.VITE_API_URL || "http://localhost:4000"}/api/chat`;
 
 // App holds all the state and passes it down to the components
 function App({ user, onLogout }) {
