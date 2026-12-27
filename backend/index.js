@@ -9,6 +9,16 @@ import { errorHandler } from "./src/middleware/errorHandler.js";
 const app = express();
 //allow request from our front end port
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173" }));
+app.use(
+  cors({
+    origin: [
+      "http://localhost:5173", // local Vite
+      "https://healthgpt.selamkebu.com", // your real domain
+      "https://www.healthgpt.selamkebu.com",
+    ],
+    credentials: true, // only matters if you use cookies
+  }),
+);
 app.use(express.json());//to parse the body of a post request
 app.use(express.urlencoded({extended:true}));
 
